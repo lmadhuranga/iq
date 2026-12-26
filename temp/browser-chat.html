@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Simple Chat</title><style>*{box-sizing:border-box}body{margin:0;background:#18191c;color:#eee;font:16px/1.7 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:20px;min-height:100dvh;display:flex;flex-direction:column}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #333;padding:8px 0 20px}small{display:block;color:#aaa;font-size:12px}button{border:1px solid #494b51;background:#292b30;color:#fff;padding:9px 15px;border-radius:10px;cursor:pointer}button:disabled{opacity:.4}#messages{flex:1;padding:24px 0}#welcome{text-align:center;padding:12vh 0;color:#aaa}h1{color:#eee;font-size:28px}.message{margin:0 0 28px}.message strong{display:block;font-size:12px;color:#aaa;text-transform:uppercase;margin-bottom:6px}.message .text{white-space:pre-wrap;overflow-wrap:anywhere}.user{background:#292b30;border-radius:14px;padding:16px;margin-left:12%}.assistant{padding:8px 0}form{position:sticky;bottom:0;background:#25262a;padding:14px;border:1px solid #494b51;border-radius:18px}textarea{background:transparent;color:#fff;width:100%;border:0;resize:vertical;min-height:70px;max-height:260px;font:inherit;outline:none}form:focus-within{border-color:#aaa}footer{display:flex;gap:10px;align-items:center}footer span{flex:1;font-size:11px;color:#aaa}#send{background:#eee;color:#151515}#status{font-size:13px;color:#ddd;min-height:24px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}@media(max-width:600px){main{padding:12px}.user{margin-left:4%}footer span{font-size:10px}}
+
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}select,input{font:inherit;background:#292b30;color:#eee;border:1px solid #555;border-radius:8px;padding:9px;max-width:100%}dialog{background:#25262a;color:#eee;border:1px solid #555;border-radius:16px;max-width:520px;width:90%}dialog::backdrop{background:#0009}dialog form{position:static;border:0;padding:8px}dialog input{width:100%;margin-top:8px}dialog p{font-size:13px;color:#bbb}header{gap:12px;flex-wrap:wrap}
+#key-dialog{margin-top:16px;padding:16px;border:1px solid #494b51;border-radius:14px}#key-form{position:static;border:0;padding:0}#key-form h2{font-size:16px;margin:0 0 8px}#api-key{width:100%;margin-top:8px}#key-form p{font-size:12px;color:#aaa}</style></head>
+<body><main><header><div><strong>Simple Chat</strong><small id="model">GPT-6.1 Sol · low</small></div><div class="actions"><label class="sr" for="model-select">Model</label><select id="model-select"><option value="gpt-6.1-sol">GPT-6.1 Sol (default)</option></select><button id="key-button" type="button">API key</button><button id="clear">New chat</button></div></header><section id="key-dialog" aria-label="API key settings"><form id="key-form"><h2>OpenAI API key</h2><label for="api-key">Your key</label><input id="api-key" type="password" autocomplete="off" placeholder="sk-…"><p>Saved in this browser’s local storage. Only use this on a trusted device; scripts and extensions with access to this page can read it. The key is sent directly to OpenAI. No backend is used.</p><div class="actions"><button type="button" id="remove-key">Remove key</button><button type="button" id="cancel-key">Clear input</button><button type="submit">Save key</button></div></form></section><section id="messages" aria-label="Conversation"><div id="welcome"><h1>What would you like to know?</h1><p>Browser-only · Add your API key to start. Long answers appear as they arrive.</p></div></section><form id="form"><label class="sr" for="question">Your question</label><textarea id="question" placeholder="Ask anything…" rows="3" maxlength="20000" required></textarea><footer><span>Enter to send · Shift+Enter for a new line</span><button id="stop" type="button" hidden>Stop</button><button id="send" type="submit">Send ↑</button></footer></form><p id="status" role="status"></p></main><script>const $=id=>document.getElementById(id);
+let history=[],controller=null;
+const KEY='simple-chat-api-key', MODEL='simple-chat-model';
+let apiKey='';
+try{apiKey=localStorage.getItem(KEY)||'';}catch{$('status').textContent='Browser storage is unavailable; your key will work for this tab only.';}
+function setModelLabel(){$('model').textContent=$('model-select').value+' · '+(/^gpt-[56]/.test($('model-select').value)?'low':'standard');}
+async function loadModels(){
+  if(!apiKey)return;
+  try{
+    const response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+apiKey}});
+    const data=await response.json();if(!response.ok)throw Error(data.error?.message||'Could not load models');
+    let saved='';try{saved=localStorage.getItem(MODEL)||'';}catch{}
+    const previous=$('model-select').value;
+    $('model-select').replaceChildren();
+    for(const id of [...new Set(['gpt-6.1-sol',...data.data.map(m=>m.id).filter(id=>/^gpt-/.test(id)&&!/(audio|realtime|transcrib|tts|image|search|codex|instruct)/i.test(id)).sort()])]){const option=document.createElement('option');option.value=id;option.textContent=id+(id==='gpt-6.1-sol'?' (default)':'');$('model-select').append(option);}
+    const preferred=saved||previous;if([...$('model-select').options].some(o=>o.value===preferred))$('model-select').value=preferred;
+    setModelLabel();$('status').textContent='Key saved. Models loaded; availability for text chat depends on your API project.';
+  }catch(error){$('status').textContent=error.message;}
+}
+$('key-button').onclick=()=>{$('api-key').value=apiKey;$('key-dialog').scrollIntoView({behavior:'smooth',block:'center'});$('api-key').focus();};
+$('cancel-key').onclick=()=>{$('api-key').value='';};
+$('api-key').value=apiKey;
+$('key-form').onsubmit=event=>{event.preventDefault();apiKey=$('api-key').value.trim();if(!apiKey){$('status').textContent='Enter your API key.';return;}try{localStorage.setItem(KEY,apiKey);}catch{$('status').textContent='Unable to save to local storage.';}void loadModels();};
+$('remove-key').onclick=()=>{apiKey='';$('api-key').value='';try{localStorage.removeItem(KEY);}catch{}$('status').textContent='API key removed from this browser.';};
+$('model-select').onchange=()=>{try{localStorage.setItem(MODEL,$('model-select').value);}catch{}setModelLabel();};
+$('api-key').value=apiKey;setModelLabel();void loadModels();
+function message(role,text){
+  $('welcome')?.remove();
+  const box=document.createElement('article');box.className='message '+role;
+  const label=document.createElement('strong');label.textContent=role==='user'?'You':'Assistant';
+  const content=document.createElement('div');content.className='text';content.textContent=text;
+  box.append(label,content);$('messages').append(box);return content;
+}
+function busy(value){$('model-select').disabled=value;$('key-button').disabled=value;$('send').disabled=value;$('clear').disabled=value;$('stop').hidden=!value;$('question').disabled=value;}
+$('question').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!controller)$('form').requestSubmit();}});
+$('stop').onclick=()=>controller?.abort();
+$('clear').onclick=()=>{history=[];$('messages').replaceChildren();$('status').textContent='New chat started.';$('question').focus();};
+$('form').onsubmit=async event=>{
+  event.preventDefault();if(controller)return;
+  const question=$('question').value.trim();if(!question)return;
+  if(!apiKey){$('key-button').click();return;}
+  if(history.length>=60){$('status').textContent='Start a new chat to continue.';return;}
+  message('user',question);const reply=message('assistant','');
+  const input=[...history,{role:'user',content:question}];
+  $('question').value='';$('status').textContent='Waiting for reply…';busy(true);controller=new AbortController();
+  let answer='',done=false;
+  function consume(line){
+    if(!line.startsWith('data:'))return;
+    const raw=line.slice(5).trim();if(!raw||raw==='[DONE]')return;
+    const data=JSON.parse(raw);
+    if(data.type==='error'||data.type==='response.failed')throw new Error(data.error?.message||data.message||'OpenAI could not complete the reply.');
+    if(data.type==='response.incomplete')throw new Error('Reply reached its limit. Ask to continue.');
+    if(data.type==='response.output_text.delta'||data.type==='response.refusal.delta'){answer+=data.delta;reply.textContent=answer;$('status').textContent='Replying…';}
+    if(data.type==='response.completed')done=true;
+  }
+  const timeout=setTimeout(()=>controller?.abort(),180000);
+  try{
+    const model=$('model-select').value;
+    const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+apiKey},body:JSON.stringify({model,input,...(/^gpt-[56]/.test(model)?{reasoning:{effort:'low'}}:{}),instructions:'Answer clearly and helpfully. Give thorough answers when requested and use lists when useful.',stream:true,store:false,max_output_tokens:16000}),signal:controller.signal});
+    if(!response.ok){const data=await response.json();throw new Error(data.error?.message||'Request failed.');}
+    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
+    while(true){const chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});let index;while((index=buffer.indexOf('\n'))>=0){consume(buffer.slice(0,index).replace(/\r$/,''));buffer=buffer.slice(index+1);}}
+    buffer+=decoder.decode();if(buffer.trim())consume(buffer);
+    if(!done)throw new Error('Reply interrupted. Please try again.');
+    history=[...input,{role:'assistant',content:answer||'(No text returned)'}];$('status').textContent='';
+  }catch(error){$('status').textContent=error.name==='AbortError'?'Stopped or timed out.':error.message==='Failed to fetch'?'Could not connect to OpenAI. Check your network and browser access.':error.message; if(!answer)reply.textContent='No answer received.'; $('question').value=question;}
+  finally{clearTimeout(timeout);controller?.abort();controller=null;busy(false);$('question').focus();}
+};
+</script></body></html>
